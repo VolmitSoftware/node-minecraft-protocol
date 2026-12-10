@@ -24,6 +24,23 @@ describe('26.4v vanilla STREAM_CODEC fixtures', function () {
       return value
     }
 
+    it(`decodes the equipment slot on vanilla items with compiled=${compiled}`, function () {
+      const slots = {
+        diamond_boots: 'feet',
+        diamond_leggings: 'legs',
+        diamond_chestplate: 'chest',
+        carved_pumpkin: 'head',
+        shield: 'off_hand',
+        wolf_armor: 'body',
+        saddle: 'saddle'
+      }
+      const samples = Object.entries(defaults['minecraft:equippable'])
+      for (const [item, slot] of Object.entries(slots)) {
+        const [hex] = samples.find(([, name]) => name === 'minecraft:' + item)
+        assert.equal(read('SlotComponent', hex, item).data.slot, slot, item)
+      }
+    })
+
     it(`reads every vanilla item default and all component types with compiled=${compiled}`, function () {
       const seen = new Set()
       let count = 0
