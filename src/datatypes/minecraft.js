@@ -3,7 +3,8 @@
 const nbt = require('prismarine-nbt')
 const UUID = require('uuid-1345')
 const zlib = require('zlib')
-const [readVarInt, writeVarInt, sizeOfVarInt] = require('protodef').types.varint
+const { varint, varint64 } = require('protodef').types
+const [readVarInt, writeVarInt, sizeOfVarInt] = varint
 const [readLpVec3, writeLpVec3, sizeOfLpVec3] = require('./lpVec3')
 
 const entityDelta = require('./entityDelta')
@@ -71,15 +72,18 @@ function sizeOfHolderSet (value, { base, otherwise }, context) {
 }
 
 function readVarLong (buffer, offset) {
-  return readVarInt(buffer, offset)
+  const { value, size } = varint64[0](buffer, offset)
+  const signed = BigInt.asIntN(64, value)
+  const number = Number(signed)
+  return { value: Number.isSafeInteger(number) ? number : signed, size }
 }
 
 function writeVarLong (value, buffer, offset) {
-  return writeVarInt(value, buffer, offset)
+  return varint64[1](BigInt.asUintN(64, BigInt(value)), buffer, offset)
 }
 
 function sizeOfVarLong (value) {
-  return sizeOfVarInt(value)
+  return varint64[2](BigInt.asUintN(64, BigInt(value)))
 }
 
 function readUUID (buffer, offset) {

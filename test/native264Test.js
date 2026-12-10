@@ -2,7 +2,8 @@
 const assert = require('node:assert/strict')
 const { EventEmitter } = require('node:events')
 const { createSerializer, createDeserializer } = require('../src/transforms/serializer')
-const { keyPair, sessionKeys } = require('../src/transforms/sessionKeys')
+const crypto = require('node:crypto')
+const { sessionKeys } = require('../src/transforms/sessionKeys')
 const minecraft = require('../src/datatypes/minecraft')
 
 describe('26.4v wire codecs', () => {
@@ -36,6 +37,17 @@ describe('26.4v wire codecs', () => {
     })
   }
 
+  it('encodes signed VarLong metadata and game ticks beyond 32 bits', () => {
+    const [read, write, sizeOf] = minecraft.varlong
+    for (const [value, hex] of [[-20, 'ecffffffffffffffff01'], [2 ** 32, '8080808010'], [2n ** 60n, '808080808080808010']]) {
+      const expected = Buffer.from(hex, 'hex')
+      const buffer = Buffer.alloc(3 + sizeOf(value))
+      assert.equal(write(value, buffer, 3), buffer.length)
+      assert.deepEqual(buffer.subarray(3), expected)
+      assert.deepEqual(read(buffer, 3), { value, size: expected.length })
+    }
+  })
+
   it('distinguishes a 26.3 stepped move from the 26.4 form', () => {
     const data = Buffer.from('03040005fffa0007', 'hex')
     const result = minecraft.entityDelta[0](data, 0)
@@ -59,18 +71,27 @@ describe('26.4v wire codecs', () => {
   })
 
   it('derives separate directional streams and matching login digests', () => {
-    const server = keyPair()
-    const client = keyPair()
+    // RFC 7748 section 6.1 X25519 keys. Expected digests and ciphertext
+    // were computed independently with Python hashlib and OpenSSL.
+    function pair (raw) {
+      const key = Buffer.from('302e020100300506032b656e04220420' + raw, 'hex')
+      const privateKey = crypto.createPrivateKey({ key, type: 'pkcs8', format: 'der' })
+      return { privateKey, publicKey: crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'der' }) }
+    }
+    const server = pair('77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a')
+    const client = pair('5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb')
     const params = [server.publicKey, client.publicKey, 'server', 'Player', -15n, 778, true]
     const a = sessionKeys(server, ...params, true)
     const b = sessionKeys(client, ...params, false)
     assert.deepEqual(a.signature, b.signature)
-    assert.match(a.serverId, /^[0-9A-V]{40}$/)
+    assert.equal(a.signature.toString('hex'), 'da65508262eb960e7189602ec37c2ace3f7c3236cc254254908cf1af1d38f8c2')
+    assert.equal(a.serverId, 'Q7BVKJ7SBEA43KASGE3N63Q42S8ISTUKG1BCS7PU')
     assert.equal(a.serverId, b.serverId)
     const plain = Buffer.from('connection options')
     const serverWire = a.cipher.update(plain)
     const clientWire = b.cipher.update(plain)
-    assert.notDeepEqual(serverWire, clientWire)
+    assert.equal(serverWire.toString('hex'), '153bf7b38efeb2e3419415b411219970838d')
+    assert.equal(clientWire.toString('hex'), 'cacce635f1adead8d6e701469283c7429f46')
     assert.deepEqual(b.decipher.update(serverWire), plain)
     assert.deepEqual(a.decipher.update(clientWire), plain)
   })
