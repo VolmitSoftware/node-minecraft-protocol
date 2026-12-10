@@ -12,6 +12,7 @@ const entityDelta = require('./entityDelta')
 module.exports = {
   entityDelta: entityDelta(false),
   entityDeltaV2: entityDelta(true),
+  nullableVarInt: [readNullableVarInt, writeNullableVarInt, sizeOfNullableVarInt],
   varlong: [readVarLong, writeVarLong, sizeOfVarLong],
   UUID: [readUUID, writeUUID, 16],
   compressedNbt: [readCompressedNbt, writeCompressedNbt, sizeOfCompressedNbt],
@@ -69,6 +70,19 @@ function sizeOfHolderSet (value, { base, otherwise }, context) {
   if (value[base.name] != null) return 1 + this.sizeOf(value[base.name], base.type, context)
   const entries = value[otherwise.name]
   return sizeOfVarInt(entries.length + 1) + entries.reduce((n, entry) => n + this.sizeOf(entry, otherwise.type, context), 0)
+}
+
+function readNullableVarInt (buffer, offset) {
+  const { value, size } = readVarInt(buffer, offset)
+  return { value: value === 0 ? null : (value - 1) | 0, size }
+}
+
+function writeNullableVarInt (value, buffer, offset) {
+  return writeVarInt(value == null ? 0 : value + 1, buffer, offset)
+}
+
+function sizeOfNullableVarInt (value) {
+  return sizeOfVarInt(value == null ? 0 : value + 1)
 }
 
 function readVarLong (buffer, offset) {
@@ -209,12 +223,16 @@ function sizeOfEntityMetadata (value, { type }) {
 function readTopBitSetTerminatedArray (buffer, offset, { type }) {
   let cursor = offset
   const values = []
-  let item
   while (true) {
-    if (offset + 1 > buffer.length) { throw new PartialReadError() }
-    item = buffer.readUInt8(cursor)
-    buffer[cursor] = buffer[cursor] & 127 // removes top bit
-    const results = this.read(buffer, cursor, type, {})
+    if (cursor >= buffer.length) { throw new PartialReadError() }
+    const item = buffer[cursor]
+    buffer[cursor] = item & 127
+    let results
+    try {
+      results = this.read(buffer, cursor, type, {})
+    } finally {
+      buffer[cursor] = item
+    }
     values.push(results.value)
     cursor += results.size
     if ((item & 128) === 0) { // check if top bit is set, if not last value

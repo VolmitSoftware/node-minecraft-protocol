@@ -4,6 +4,7 @@ const minecraft = require('./minecraft')
 
 module.exports = {
   Read: {
+    nullableVarInt: ['native', minecraft.nullableVarInt[0]],
     varlong: ['native', minecraft.varlong[0]],
     UUID: ['native', (buffer, offset) => {
       return {
@@ -34,8 +35,9 @@ module.exports = {
       code += 'const data = []\n'
       code += 'while (true) {\n'
       code += '  const item = ctx.u8(buffer, cursor).value\n'
-      code += '  buffer[cursor] = buffer[cursor] & 127\n'
-      code += '  const elem = ' + compiler.callType(type, 'cursor') + '\n'
+      code += '  buffer[cursor] = item & 127\n'
+      code += '  let elem\n'
+      code += '  try { elem = ' + compiler.callType(type, 'cursor') + ' } finally { buffer[cursor] = item }\n'
       code += '  data.push(elem.value)\n'
       code += '  cursor += elem.size\n'
       code += '  if ((item & 128) === 0) return { value: data, size: cursor - offset }\n'
@@ -76,6 +78,7 @@ if (n !== 0) {
     lpVec3: ['native', minecraft.lpVec3[0]]
   },
   Write: {
+    nullableVarInt: ['native', minecraft.nullableVarInt[1]],
     varlong: ['native', minecraft.varlong[1]],
     UUID: ['native', (value, buffer, offset) => {
       const buf = value.length === 32 ? Buffer.from(value, 'hex') : UUID.parse(value)
@@ -144,6 +147,7 @@ return offset
     lpVec3: ['native', minecraft.lpVec3[1]]
   },
   SizeOf: {
+    nullableVarInt: ['native', minecraft.nullableVarInt[2]],
     varlong: ['native', minecraft.varlong[2]],
     UUID: ['native', 16],
     restBuffer: ['native', (value) => {
