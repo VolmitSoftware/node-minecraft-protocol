@@ -52,7 +52,7 @@
     "debug": "^4.3.2",
     "endian-toggle": "^0.0.0",
     "lodash.merge": "^4.3.0",
-    "minecraft-data": "https://codeload.github.com/VolmitSoftware/node-minecraft-data/tar.gz/a2639c7e2c939e9bbc9a8371a6a1cda747831fb5",
+    "minecraft-data": "https://codeload.github.com/VolmitSoftware/node-minecraft-data/tar.gz/e8c58c85d54b281bf0d93a18a27b38bf659a9d5f",
     "minecraft-folder-path": "^1.2.0",
     "node-fetch": "^2.6.1",
     "node-rsa": "^0.4.2",

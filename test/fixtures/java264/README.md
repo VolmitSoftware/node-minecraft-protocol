@@ -33,6 +33,11 @@ MC_PACKET_OFFLINE=1 npx --no-install mocha test/packetTest.js
   Java value for each of 53 entries across all 44 serializers. Cases include
   present and absent optionals, direct and registered paintings, and both
   profile forms.
+* `item-predicates.json` pairs input to each component's Java data codec
+  with the bytes written by TypedDataComponent.STREAM_CODEC. The samples
+  cover all 15 registered component predicates, a component-presence
+  predicate, a block with exact and partial matches, an occupied hive,
+  and written-book pages with and without filtered text.
 * `particle.json` has a registry ID and payload from ParticleTypes.STREAM_CODEC
   for each of the 128 registered particle types. The values were created
   through the game's particle data codec.
