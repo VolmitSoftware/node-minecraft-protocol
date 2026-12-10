@@ -30,6 +30,18 @@ describe('26.4v wire codecs', () => {
       assert.deepEqual(check('play', true, 'entity_move_look', rotated, '382a0401020007fffe0004800100000005fffffb01'), rotated)
     })
 
+    it(`reads captured villager metadata with compiled=${compiled}`, () => {
+      const params = {
+        entityId: 384,
+        metadata: [
+          { key: 9, type: 'float', value: 20 },
+          { key: 21, type: 'villager_data', value: { villagerType: 2, villagerProfession: 4, level: 1 } },
+          { key: 22, type: 'boolean', value: true }
+        ]
+      }
+      assert.deepEqual(check('play', true, 'entity_metadata', params, '668003090341a000001512020401160801ff'), params)
+    })
+
     it(`reads connection-option messages with compiled=${compiled}`, () => {
       check('login', true, 'compress', { threshold: 256 }, '038002')
       check('login', true, 'apply_options', { options: 1 }, '0601')
