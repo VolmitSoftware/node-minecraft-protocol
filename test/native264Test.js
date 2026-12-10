@@ -70,6 +70,27 @@ describe('26.4v wire codecs', () => {
     assert.deepEqual(writes, [['login_acknowledged', 'login', undefined], ['settings', 'configuration', 256]])
   })
 
+  it('acknowledges an X25519 key exchange before activating encryption', () => {
+    const serverPair = require('../src/transforms/sessionKeys').keyPair()
+    const client = new EventEmitter()
+    Object.assign(client, { version: '26.4', username: 'Player' })
+    const writes = []
+    client.write = (name, params) => writes.push({ name, params, encrypted: !!client.cipher })
+    client.setEncryptionStreams = (cipher, decipher) => Object.assign(client, { cipher, decipher })
+    require('../src/client/encrypt')(client, { protocolVersion: 778 })
+    require('../src/client/play')(client, {})
+    client.emit('encryption_begin', { publicKey: serverPair.publicKey, serverId: 'server', salt: 42n, shouldAuthenticate: false })
+    assert.equal(writes[0].name, 'encryption_begin')
+    const { publicKey, signature } = writes[0].params
+    const server = sessionKeys(serverPair, serverPair.publicKey, publicKey, 'server', 'Player', 42n, 778, false, true)
+    assert.deepEqual(signature, server.signature)
+    client.emit('apply_options', { options: 1 })
+    assert.deepEqual(writes[1], { name: 'options_applied', params: {}, encrypted: false })
+    const cleartext = Buffer.from('login')
+    assert.deepEqual(server.decipher.update(client.cipher.update(cleartext)), cleartext)
+    assert.deepEqual(client.decipher.update(server.cipher.update(cleartext)), cleartext)
+  })
+
   it('derives separate directional streams and matching login digests', () => {
     // RFC 7748 section 6.1 X25519 keys. Expected digests and ciphertext
     // were computed independently with Python hashlib and OpenSSL.
