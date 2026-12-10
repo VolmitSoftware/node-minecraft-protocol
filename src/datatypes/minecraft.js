@@ -6,16 +6,69 @@ const zlib = require('zlib')
 const [readVarInt, writeVarInt, sizeOfVarInt] = require('protodef').types.varint
 const [readLpVec3, writeLpVec3, sizeOfLpVec3] = require('./lpVec3')
 
+const entityDelta = require('./entityDelta')
+
 module.exports = {
+  entityDelta: entityDelta(false),
+  entityDeltaV2: entityDelta(true),
   varlong: [readVarLong, writeVarLong, sizeOfVarLong],
   UUID: [readUUID, writeUUID, 16],
   compressedNbt: [readCompressedNbt, writeCompressedNbt, sizeOfCompressedNbt],
+  registryEntryHolder: [readHolder, writeHolder, sizeOfHolder],
+  registryEntryHolderSet: [readHolderSet, writeHolderSet, sizeOfHolderSet],
   restBuffer: [readRestBuffer, writeRestBuffer, sizeOfRestBuffer],
   entityMetadataLoop: [readEntityMetadata, writeEntityMetadata, sizeOfEntityMetadata],
   topBitSetTerminatedArray: [readTopBitSetTerminatedArray, writeTopBitSetTerminatedArray, sizeOfTopBitSetTerminatedArray],
   lpVec3: [readLpVec3, writeLpVec3, sizeOfLpVec3]
 }
 const PartialReadError = require('protodef').utils.PartialReadError
+
+function readHolder (buffer, offset, { baseName, otherwise }, context) {
+  const id = readVarInt(buffer, offset)
+  if (id.value !== 0) return { value: { [baseName]: id.value - 1 }, size: id.size }
+  const entry = this.read(buffer, offset + id.size, otherwise.type, context)
+  return { value: { [otherwise.name]: entry.value }, size: id.size + entry.size }
+}
+
+function writeHolder (value, buffer, offset, { baseName, otherwise }, context) {
+  if (value[baseName] != null) return writeVarInt(value[baseName] + 1, buffer, offset)
+  return this.write(value[otherwise.name], buffer, writeVarInt(0, buffer, offset), otherwise.type, context)
+}
+
+function sizeOfHolder (value, { baseName, otherwise }, context) {
+  if (value[baseName] != null) return sizeOfVarInt(value[baseName] + 1)
+  return 1 + this.sizeOf(value[otherwise.name], otherwise.type, context)
+}
+
+function readHolderSet (buffer, offset, { base, otherwise }, context) {
+  const count = readVarInt(buffer, offset)
+  if (count.value === 0) {
+    const tag = this.read(buffer, offset + count.size, base.type, context)
+    return { value: { [base.name]: tag.value }, size: count.size + tag.size }
+  }
+  const entries = []
+  let size = count.size
+  for (let i = 1; i < count.value; i++) {
+    const entry = this.read(buffer, offset + size, otherwise.type, context)
+    entries.push(entry.value)
+    size += entry.size
+  }
+  return { value: { [otherwise.name]: entries }, size }
+}
+
+function writeHolderSet (value, buffer, offset, { base, otherwise }, context) {
+  if (value[base.name] != null) return this.write(value[base.name], buffer, writeVarInt(0, buffer, offset), base.type, context)
+  const entries = value[otherwise.name]
+  offset = writeVarInt(entries.length + 1, buffer, offset)
+  for (const entry of entries) offset = this.write(entry, buffer, offset, otherwise.type, context)
+  return offset
+}
+
+function sizeOfHolderSet (value, { base, otherwise }, context) {
+  if (value[base.name] != null) return 1 + this.sizeOf(value[base.name], base.type, context)
+  const entries = value[otherwise.name]
+  return sizeOfVarInt(entries.length + 1) + entries.reduce((n, entry) => n + this.sizeOf(entry, otherwise.type, context), 0)
+}
 
 function readVarLong (buffer, offset) {
   return readVarInt(buffer, offset)
