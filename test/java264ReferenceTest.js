@@ -91,6 +91,8 @@ describe('26.4v vanilla STREAM_CODEC fixtures', function () {
     })
 
     it(`reads every vanilla item default and all component types with compiled=${compiled}`, function () {
+      // Interpreted, the 1,686 item defaults take close to mocha's 2 s on a slow or busy machine.
+      this.timeout(20000)
       const seen = new Set()
       let count = 0
       for (const [key, samples] of Object.entries(defaults)) {
