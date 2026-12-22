@@ -25,8 +25,10 @@ module.exports = function (client, options) {
       const pair = keyPair()
       const keys = sessionKeys(pair, packet.publicKey, pair.publicKey, packet.serverId, client.username,
         packet.salt, options.protocolVersion, packet.shouldAuthenticate, false)
-      if (packet.shouldAuthenticate) {
-        if (!options.haveCredentials) throw new Error('This server requires an authenticated Minecraft account')
+      if (packet.shouldAuthenticate && !options.haveCredentials) {
+        // As on older versions: go on without joining a session, and the server refuses the login itself.
+        debug('This server appears to be an online server and you are providing no password, the authentication will probably fail')
+      } else if (packet.shouldAuthenticate) {
         const response = await fetch((options.sessionServer || 'https://sessionserver.mojang.com') + '/session/minecraft/join', {
           method: 'POST',
           agent: options.agent,
