@@ -42,6 +42,12 @@ MC_PACKET_OFFLINE=1 npx --no-install mocha test/packetTest.js
   for each of the 128 registered particle types. The values were created
   through the game's particle data codec.
 
+The 26.4.1 server bundle has SHA-1 `20079a472e74225dc17f924ae69eb7710b372f58`.
+Its packet report and registries equal the 26.4 ones, and of the packet codecs
+that ProtoDef models only ServerboundSetGameRulePacket changed. The tests
+therefore run these fixtures against both versions. `native264Test.js` holds
+the set_game_rule bytes that each server's own codec wrote.
+
 The tests check full consumption, public type names and re-encoding against
 the original Java bytes in compiled and interpreted mode. Selected fields
 also have value assertions. The fixtures sample legal payloads. They do not

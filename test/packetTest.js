@@ -538,7 +538,7 @@ for (const supportedVersion of mc.supportedVersions) {
           const ser = mc.createSerializer({ ...options, isServer: !toServer })
           const params = getFixedPacketPayload(mcData.version, packetName) || (packetInfo === 'void' ? {} : getValue(packetInfo, {}))
           const wire = ser.createPacketBuffer({ name: packetName, params })
-          for (const compiled of (mcData.version.version === 778 ? [true, false] : [true])) {
+          for (const compiled of (mcData.version.version >= 778 ? [true, false] : [true])) {
             const des = mc.createDeserializer({ ...options, isServer: toServer, compiled })
             const result = des.parsePacketBuffer(Buffer.from(wire))
             assert.strictEqual(result.metadata.size, wire.length)
