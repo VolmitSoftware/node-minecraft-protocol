@@ -6,49 +6,62 @@ const crypto = require('node:crypto')
 const { sessionKeys } = require('../src/transforms/sessionKeys')
 const minecraft = require('../src/datatypes/minecraft')
 
-describe('26.4v wire codecs', () => {
-  for (const compiled of [true, false]) {
-    function check (state, toClient, name, params, hex) {
-      const options = { version: '26.4', state, compiled }
-      const ser = createSerializer({ ...options, isServer: toClient })
-      const des = createDeserializer({ ...options, isServer: !toClient })
-      const buffer = Buffer.from(hex, 'hex')
-      const decoded = des.parsePacketBuffer(buffer)
-      assert.equal(decoded.metadata.size, buffer.length)
-      assert.equal(decoded.data.name, name)
-      assert.deepEqual(ser.createPacketBuffer({ name, params }), buffer)
-      assert.deepEqual(ser.createPacketBuffer(decoded.data), buffer)
-      return decoded.data.params
-    }
-
-    it(`reads flat and stepped entity motion with compiled=${compiled}`, () => {
-      const linear = { onGround: true, steps: [{ ticks: 0, dX: -2, dY: 1, dZ: 3 }] }
-      const stepped = { onGround: false, startImmediately: true, steps: [{ ticks: 2, dX: 7, dY: -2, dZ: 4 }, { ticks: 128, dX: 0, dY: 5, dZ: -1 }] }
-      const flat = { entityId: 42, move: linear }
-      const rotated = { entityId: 42, move: stepped, yaw: -5, pitch: 1 }
-      assert.deepEqual(check('play', true, 'rel_entity_move', flat, '372a01fffe00010003'), flat)
-      assert.deepEqual(check('play', true, 'entity_move_look', rotated, '382a0401020007fffe0004800100000005fffffb01'), rotated)
-    })
-
-    it(`reads captured villager metadata with compiled=${compiled}`, () => {
-      const params = {
-        entityId: 384,
-        metadata: [
-          { key: 9, type: 'float', value: 20 },
-          { key: 21, type: 'villager_data', value: { villagerType: 2, villagerProfession: 4, level: 1 } },
-          { key: 22, type: 'boolean', value: true }
-        ]
+for (const version of ['26.4', '26.4.1']) {
+  describe(`${version}v wire codecs`, () => {
+    for (const compiled of [true, false]) {
+      function check (state, toClient, name, params, hex) {
+        const options = { version, state, compiled }
+        const ser = createSerializer({ ...options, isServer: toClient })
+        const des = createDeserializer({ ...options, isServer: !toClient })
+        const buffer = Buffer.from(hex, 'hex')
+        const decoded = des.parsePacketBuffer(buffer)
+        assert.equal(decoded.metadata.size, buffer.length)
+        assert.equal(decoded.data.name, name)
+        assert.deepEqual(ser.createPacketBuffer({ name, params }), buffer)
+        assert.deepEqual(ser.createPacketBuffer(decoded.data), buffer)
+        return decoded.data.params
       }
-      assert.deepEqual(check('play', true, 'entity_metadata', params, '668003090341a000001512020401160801ff'), params)
-    })
 
-    it(`reads connection-option messages with compiled=${compiled}`, () => {
-      check('login', true, 'compress', { threshold: 256 }, '038002')
-      check('login', true, 'apply_options', { options: 1 }, '0601')
-      check('login', false, 'options_applied', {}, '05')
-    })
-  }
+      it(`reads flat and stepped entity motion with compiled=${compiled}`, () => {
+        const linear = { onGround: true, steps: [{ ticks: 0, dX: -2, dY: 1, dZ: 3 }] }
+        const stepped = { onGround: false, startImmediately: true, steps: [{ ticks: 2, dX: 7, dY: -2, dZ: 4 }, { ticks: 128, dX: 0, dY: 5, dZ: -1 }] }
+        const flat = { entityId: 42, move: linear }
+        const rotated = { entityId: 42, move: stepped, yaw: -5, pitch: 1 }
+        assert.deepEqual(check('play', true, 'rel_entity_move', flat, '372a01fffe00010003'), flat)
+        assert.deepEqual(check('play', true, 'entity_move_look', rotated, '382a0401020007fffe0004800100000005fffffb01'), rotated)
+      })
 
+      it(`reads captured villager metadata with compiled=${compiled}`, () => {
+        const params = {
+          entityId: 384,
+          metadata: [
+            { key: 9, type: 'float', value: 20 },
+            { key: 21, type: 'villager_data', value: { villagerType: 2, villagerProfession: 4, level: 1 } },
+            { key: 22, type: 'boolean', value: true }
+          ]
+        }
+        assert.deepEqual(check('play', true, 'entity_metadata', params, '668003090341a000001512020401160801ff'), params)
+      })
+
+      it(`writes game rules the way vanilla does with compiled=${compiled}`, () => {
+        // ServerboundSetGameRulePacket.STREAM_CODEC output for keep_inventory (18) and random_tick_speed (40).
+        const [entries, hex] = version === '26.4'
+          ? [[{ name: 'minecraft:keep_inventory', value: 'true' }, { name: 'minecraft:random_tick_speed', value: '300' }],
+              '3a02186d696e6563726166743a6b6565705f696e76656e746f727904747275651b6d696e6563726166743a72616e646f6d5f7469636b5f737065656403333030']
+          : [[{ ruleId: 18, value: 'true' }, { ruleId: 40, value: '300' }], '3a021204747275652803333030']
+        assert.deepEqual(check('play', false, 'set_game_rule', { entries }, hex), { entries })
+      })
+
+      it(`reads connection-option messages with compiled=${compiled}`, () => {
+        check('login', true, 'compress', { threshold: 256 }, '038002')
+        check('login', true, 'apply_options', { options: 1 }, '0601')
+        check('login', false, 'options_applied', {}, '05')
+      })
+    }
+  })
+}
+
+describe('26.4v connection', () => {
   it('encodes signed VarLong metadata and game ticks beyond 32 bits', () => {
     const [read, write, sizeOf] = minecraft.varlong
     for (const [value, hex] of [[-20, 'ecffffffffffffffff01'], [2 ** 32, '8080808010'], [2n ** 60n, '808080808080808010']]) {
